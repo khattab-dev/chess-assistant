@@ -23,15 +23,15 @@ from .paths import config_path
 from .recognition import PieceRecognizer, StableBoardReads
 from .recognition_ui import RecognitionReview
 from .squares import BoardSensor, chess_to_sensor_index, sensor_to_chess_index
+from .theme import (ACCENT, BG, BORDER, DARK_SQ, ERROR, FIELD, LIGHT_SQ,
+                    LOG_COLORS, MONO_FONT, MUTED, SURFACE_ACTIVE, TEXT,
+                    UI_FONT, apply_theme, start_window_drag)
 from .tracker import PositionTracker, _game_over_text, board_to_sensor_states
 from .window_follow import WindowsWindowAPI
 
 CONFIG_PATH = str(config_path())
 
 CELL = 34  # mini-board cell size, px
-LIGHT_SQ, DARK_SQ = "#eeeed2", "#769656"
-LOG_COLORS = {"info": "#444444", "warning": "#b85c00",
-              "error": "#c62828", "success": "#187638"}
 LOG_LIMIT = 200
 
 
@@ -99,48 +99,74 @@ class ChessAssistantApp:
         self.arrow_style = ArrowStyle()
         self._arrow_save_after = None
         self._arrow_image = None
-        pad = dict(padx=8, pady=4)
-        top = ttk.Frame(self.root)
-        top.pack(fill="x", **pad)
-        ttk.Button(top, text="Select board region",
+        apply_theme(self.root)
+
+        # Custom title bar: the native caption is removed in apply_theme, so
+        # the header carries the app name, the window controls and dragging.
+        header = ttk.Frame(self.root)
+        header.pack(fill="x", padx=14, pady=(12, 2))
+        title = ttk.Label(header, text="♞ Chess Assistant", style="Title.TLabel")
+        title.pack(side="left")
+        subtitle = ttk.Label(header, text="live board tracking & engine hints",
+                             style="Subtitle.TLabel")
+        subtitle.pack(side="left", padx=(10, 0), pady=(5, 0))
+        self._make_window_button(header, "×", ERROR, self._on_close)
+        self._make_window_button(header, "–", TEXT, self.root.iconify)
+        for widget in (header, title, subtitle):
+            self._make_draggable(widget)
+
+        actions = ttk.Frame(self.root)
+        actions.pack(fill="x", padx=14, pady=(8, 2))
+        ttk.Button(actions, text="Select board region", style="Accent.TButton",
                    command=self._on_select_region).pack(side="left")
-        ttk.Button(top, text="Detect board again",
-                   command=self._on_auto_detect).pack(side="left", padx=6)
+        ttk.Button(actions, text="Detect board again",
+                   command=self._on_auto_detect).pack(side="left", padx=(8, 0))
 
         game = ttk.Frame(self.root)
-        game.pack(fill="x", **pad)
+        game.pack(fill="x", padx=14, pady=4)
         ttk.Button(game, text="Import game…",
                    command=self._resync_fen).pack(side="left")
         ttk.Button(game, text="New game",
-                   command=self._on_new_game).pack(side="left", padx=6)
-        ttk.Label(game, text="Engine:").pack(side="left", padx=(14, 2))
+                   command=self._on_new_game).pack(side="left", padx=(8, 0))
+        ttk.Label(game, text="Engine:").pack(side="left", padx=(16, 4))
         self.level = tk.StringVar(value="Balanced")
         ttk.Combobox(game, textvariable=self.level, values=list(LEVELS),
                      state="readonly", width=9).pack(side="left")
         self.board_arrow = tk.BooleanVar(value=True)
         self.overlay_check = ttk.Checkbutton(game, text="Board arrow", variable=self.board_arrow,
                                              command=self._on_overlay_toggle)
-        self.overlay_check.pack(side="left", padx=(12, 0))
-        ttk.Button(game, text="Arrow style", command=self._toggle_arrow_settings).pack(side="left", padx=6)
+        self.overlay_check.pack(side="left", padx=(14, 0))
+        ttk.Button(game, text="Arrow style",
+                   command=self._toggle_arrow_settings).pack(side="left", padx=(10, 0))
         self.arrow_controls = ArrowControls(self.root, self.arrow_style,
                                             self._on_arrow_style_changed, self._set_status)
 
         mid = ttk.Frame(self.root)
-        mid.pack(fill="x", **pad)
+        mid.pack(fill="x", padx=14, pady=8)
         self._board_body = mid
         self.board_canvas = tk.Canvas(mid, width=CELL * 8, height=CELL * 8,
-                                      highlightthickness=0, bg="#222")
-        self.board_canvas.grid(row=0, column=0, padx=(0, 12))
+                                      highlightthickness=1, highlightbackground=BORDER,
+                                      highlightcolor=BORDER, bg=FIELD)
+        self.board_canvas.grid(row=0, column=0, padx=(0, 14))
         self.piece_renderer = PieceRenderer(self.root, CELL)
-        self.suggest_lbl = tk.Label(mid, text="", font=("Segoe UI", 20, "bold"))
-        self.suggest_lbl.grid(row=0, column=1, sticky="w")
+        self.suggest_box = ttk.Frame(mid)
+        self.suggest_box.grid(row=0, column=1, sticky="nw", pady=(4, 0))
+        self.suggest_lbl = tk.Label(self.suggest_box, text="", font=(UI_FONT, 20, "bold"),
+                                    fg=ACCENT, bg=BG, anchor="w")
+        self.suggest_lbl.pack(anchor="w")
+        self.suggest_meta = ttk.Label(self.suggest_box, text="", style="Meta.TLabel")
+        self.suggest_meta.pack(anchor="w")
 
         activity = ttk.LabelFrame(self.root, text="Activity")
-        activity.pack(fill="x", **pad)
+        activity.pack(fill="x", padx=14, pady=(0, 4))
         log_body = ttk.Frame(activity)
-        log_body.pack(fill="both", expand=True, padx=4, pady=4)
+        log_body.pack(fill="both", expand=True, padx=8, pady=8)
         self.activity_txt = tk.Text(log_body, height=5, width=72, wrap="word",
-                                    state="disabled", font=("Consolas", 10))
+                                    state="disabled", font=(MONO_FONT, 9),
+                                    bg=FIELD, fg=TEXT, relief="flat", bd=0,
+                                    highlightthickness=1, highlightbackground=BORDER,
+                                    highlightcolor=BORDER, selectbackground=SURFACE_ACTIVE,
+                                    insertbackground=TEXT, padx=8, pady=6)
         self.activity_txt.pack(side="left", fill="both", expand=True)
         scrollbar = ttk.Scrollbar(log_body, command=self.activity_txt.yview)
         scrollbar.pack(side="right", fill="y")
@@ -150,11 +176,54 @@ class ChessAssistantApp:
         self.promotion_row = ttk.Frame(activity)
 
         fenf = ttk.Frame(self.root)
-        fenf.pack(fill="x", **pad)
+        fenf.pack(fill="x", padx=14, pady=(2, 12))
         self.fen_var = tk.StringVar()
+        ttk.Entry(fenf, textvariable=self.fen_var, width=54, state="readonly",
+                  font=(MONO_FONT, 9)).pack(side="left", fill="x", expand=True)
         ttk.Button(fenf, text="Copy FEN", width=10,
-                   command=self._copy_fen).pack(side="left")
+                   command=self._copy_fen).pack(side="left", padx=(8, 0))
         self._draw_board(None, True, None)
+
+    def _clear_suggestion(self) -> None:
+        """Empty the move label and its eval line wherever they are cleared."""
+        self.suggest_lbl.config(text="")
+        meta = getattr(self, "suggest_meta", None)
+        if meta is not None:
+            meta.config(text="")
+
+    # -- custom title bar -------------------------------------------------------
+    def _make_window_button(self, header, glyph: str, hover_color, command) -> None:
+        button = tk.Label(header, text=glyph, font=(UI_FONT, 13), fg=MUTED,
+                          bg=BG, padx=10, cursor="hand2")
+        button.pack(side="right")
+        button.bind("<Button-1>", lambda _: command())
+        button.bind("<Enter>", lambda _, b=button: b.config(fg=hover_color))
+        button.bind("<Leave>", lambda _, b=button: b.config(fg=MUTED))
+
+    def _make_draggable(self, widget) -> None:
+        widget.bind("<ButtonPress-1>", self._start_window_move, add="+")
+        widget.bind("<B1-Motion>", self._on_window_move, add="+")
+
+    def _start_window_move(self, event) -> None:
+        # The OS modal loop owns the whole drag until the button is released;
+        # Tk-side moves can never repaint fast enough to keep up with it.
+        if start_window_drag(self.root):
+            return
+        self._move_offset = (event.x_root - self.root.winfo_x(),
+                             event.y_root - self.root.winfo_y())
+
+    def _on_window_move(self, event) -> None:
+        # Coalesce the motion flood: at most one geometry update per event
+        # loop pass, or Tk's repaints starve and the panel appears to blank.
+        self._pending_move = (event.x_root, event.y_root)
+        if not getattr(self, "_move_job", None):
+            self._move_job = self.root.after_idle(self._apply_window_move)
+
+    def _apply_window_move(self) -> None:
+        self._move_job = None
+        dx, dy = getattr(self, "_move_offset", (0, 0))
+        x, y = getattr(self, "_pending_move", (0, 0))
+        self.root.geometry(f"+{x - dx}+{y - dy}")
 
     # -- config ---------------------------------------------------------------
     def _load_config(self) -> None:
@@ -329,7 +398,7 @@ class ChessAssistantApp:
         self._tracking_uncertain = False
         self._desync_count = 0
         self.fen_var.set("")
-        self.suggest_lbl.config(text="")
+        self._clear_suggestion()
         self._draw_board(None, True, None)
         self._set_status("New game started.", "green")
         self._on_auto_detect()
@@ -683,7 +752,7 @@ class ChessAssistantApp:
             return
         self._paused = True
         self._clear_advice()
-        self.suggest_lbl.grid_remove()
+        self.suggest_box.grid_remove()
         hint = tr.white_bottom if tr.orientation_known else None
         self._recognition_review = RecognitionReview(
             self._board_body, self.board_canvas, read, read.bottom_hint(hint),
@@ -702,7 +771,7 @@ class ChessAssistantApp:
                 self._recognition_gate.suppressed = review.read.symbols
             review.destroy()
             self._recognition_review = None
-            self.suggest_lbl.grid()
+            self.suggest_box.grid()
             self._paused = False
         self._recognition_pending = None
 
@@ -772,7 +841,7 @@ class ChessAssistantApp:
                 and tr.user_color is not None and b.turn == tr.user_color
                 and not b.is_game_over()):
             self._suggested_fen = fen
-            self.suggest_lbl.config(text="")
+            self._clear_suggestion()
             self.engine_worker.submit(fen, self.level.get())
 
     # -- click-through board arrow ---------------------------------------------
@@ -986,7 +1055,7 @@ class ChessAssistantApp:
         self.fen_var.set(fen)
         self._hide_overlay()
         self._draw_board(chess.Board(fen), white_bottom, None)
-        self.suggest_lbl.config(text="")
+        self._clear_suggestion()
 
     def _ev_eval(self, data) -> None:
         tr = self.tracker
@@ -997,6 +1066,9 @@ class ChessAssistantApp:
                 or tr.board.is_game_over()):
             return  # stale suggestion — the position moved on
         self.suggest_lbl.config(text=f"Play  {data['san']}")
+        meta = getattr(self, "suggest_meta", None)
+        if meta is not None:
+            meta.config(text=f"engine eval {data['eval']}")
         self._draw_board(chess.Board(data["fen"]), tr.white_bottom, data["uci"])
         self._overlay_move = (data["fen"], data["uci"])
 
@@ -1091,7 +1163,7 @@ class ChessAssistantApp:
 
     def _clear_advice(self) -> None:
         self._hide_overlay()
-        self.suggest_lbl.config(text="")
+        self._clear_suggestion()
         review = getattr(self, "_recognition_review", None)
         if review:
             review._redraw()

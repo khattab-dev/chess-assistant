@@ -8,6 +8,7 @@ import chess
 
 from .recognition import BoardRead, build_position
 from .squares import EMPTY, sensor_to_chess_index
+from .theme import SELECTED_OUTLINE, UI_FONT, UNCERTAIN_OUTLINE
 
 PIECE_CHOICES = {"Empty": EMPTY}
 for color in (chess.WHITE, chess.BLACK):
@@ -33,7 +34,8 @@ class RecognitionReview(ttk.Frame):
         self.piece = tk.StringVar(self)
         self.ep = tk.StringVar(self, "-")
         self.halfmove, self.fullmove = tk.StringVar(self, "0"), tk.StringVar(self, "1")
-        ttk.Label(self, text="Review recognized position", font=("Segoe UI", 11, "bold")).grid(
+        ttk.Label(self, text="Review recognized position",
+                  font=(UI_FONT, 11, "bold")).grid(
             row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(self, text="Click a square to correct its piece. Orange = uncertain.",
                   wraplength=315).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 4))
@@ -104,7 +106,8 @@ class RecognitionReview(ttk.Frame):
             row, col = divmod(i, 8)
             self.canvas.create_rectangle(col * width + 2, row * height + 2,
                                          (col + 1) * width - 2, (row + 1) * height - 2,
-                                         outline="#2675cc" if i == self.selected else "#d48200",
+                                         outline=SELECTED_OUTLINE if i == self.selected
+                                         else UNCERTAIN_OUTLINE,
                                          width=2, tags=("recognition-review",))
         square = chess.square_name(sensor_to_chess_index(self.selected, self.white_bottom))
         confidence = "edited" if self.selected in self.corrected else f"{self.read.confidence[self.selected]:.0%} confidence"

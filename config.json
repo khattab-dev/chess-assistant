@@ -1,10 +1,15 @@
 {
   "strength": "Casual",
   "board_arrow": true,
+  "arrow_style": {
+    "color": "#ffca28",
+    "opacity": 85,
+    "thickness": 100
+  },
   "region": {
-    "left": 224,
-    "top": 152,
-    "width": 608,
-    "height": 608
+    "left": 435,
+    "top": 277,
+    "width": 271,
+    "height": 271
   }
 }
